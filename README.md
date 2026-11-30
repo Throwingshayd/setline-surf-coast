@@ -1,32 +1,32 @@
-# React + TypeScript + Vite
+# Setline
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A live Surf Coast forecast that ranks nearby breaks by their best upcoming
+conditions.
 
-Currently, two official plugins are available:
+## Data
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Wind, swell, period and model sea level: [Open-Meteo](https://open-meteo.com/)
+- Marine forecasts, tide tables and warnings:
+  [Bureau of Meteorology](https://www.bom.gov.au/)
 
-## React Compiler
+The score weights swell size and direction (35%), local wind (30%), period
+(15%), tide trend (10%) and recent wind grooming (10%). Every break has its own
+preferred swell, wind, size and tide configuration.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Model tide data has limited coastal accuracy. BOM remains the authoritative
+source for warnings, marine forecasts and published tide tables. This app is
+not suitable for navigation or water-safety decisions.
 
-## Expanding the Oxlint configuration
+## Development
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Quality checks:
+
+```bash
+npm run lint
+npm run build
+```
