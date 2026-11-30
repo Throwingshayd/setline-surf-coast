@@ -17,6 +17,7 @@ import {
   ratingLabel,
   type ForecastPoint,
   type Rating,
+  type ScoreBreakdown,
   type SpotForecast,
 } from './forecast'
 
@@ -136,6 +137,19 @@ const trendLabel: Record<ForecastPoint['tideTrend'], string> = {
   falling: 'Falling',
   steady: 'Steady',
 }
+
+const SCORE_COMPONENTS: Array<{
+  key: keyof ScoreBreakdown
+  label: string
+  weight: string
+}> = [
+  { key: 'wind', label: 'Wind', weight: '25%' },
+  { key: 'swellAngle', label: 'Swell angle', weight: '20%' },
+  { key: 'breakingSize', label: 'Breaking size', weight: '20%' },
+  { key: 'period', label: 'Period', weight: '15%' },
+  { key: 'tide', label: 'Tide trend', weight: '10%' },
+  { key: 'grooming', label: 'Grooming', weight: '10%' },
+]
 
 function LoadingState() {
   return (
@@ -268,6 +282,59 @@ function ForecastDetail({
             {trendLabel[ranked.viewBest.tideTrend]}
           </strong>
         </article>
+      </section>
+
+      <section
+        className={`decision-grid ${ratingClass[ranked.viewBest.rating]}`}
+        aria-label="Advanced surf score"
+      >
+        <div className="score-explainer">
+          <div className="decision-heading">
+            <div>
+              <p className="eyebrow">SETLINE SCORE V2</p>
+              <h3>Why it ranks here</h3>
+            </div>
+            <span>Spot-tuned</span>
+          </div>
+          <div className="component-list">
+            {SCORE_COMPONENTS.map((component) => {
+              const value = ranked.viewBest.breakdown[component.key]
+              return (
+                <div className="component-row" key={component.key}>
+                  <span>{component.label}</span>
+                  <div
+                    className="component-track"
+                    role="progressbar"
+                    aria-label={`${component.label}, ${value} out of 100, weighted ${component.weight}`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={value}
+                  >
+                    <span style={{ width: `${value}%` }} />
+                  </div>
+                  <strong>{value}</strong>
+                  <small>{component.weight}</small>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="wave-read">
+          <div className="decision-heading">
+            <div>
+              <p className="eyebrow">WAVE READ</p>
+              <h3>What it should do</h3>
+            </div>
+            <Waves size={20} aria-hidden="true" />
+          </div>
+          <ul>
+            {ranked.viewBest.insights.map((insight) => (
+              <li key={insight}>{insight}</li>
+            ))}
+          </ul>
+          <p>Model guidance, not an observed surf report.</p>
+        </div>
       </section>
 
       <section className="hourly-section" aria-labelledby={`${detailId}-hours`}>

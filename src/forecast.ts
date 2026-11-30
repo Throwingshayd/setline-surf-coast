@@ -1,4 +1,13 @@
 export type Rating = 'epic' | 'excellent' | 'good' | 'fair' | 'poor'
+export type BreakType = 'reef' | 'point' | 'beach'
+export type ScoreBreakdown = {
+  swellAngle: number
+  breakingSize: number
+  wind: number
+  period: number
+  tide: number
+  grooming: number
+}
 
 export type SpotConfig = {
   id: string
@@ -6,10 +15,13 @@ export type SpotConfig = {
   latitude: number
   longitude: number
   swellDirection: number
+  swellWindow: number
   offshoreDirection: number
   idealMinFeet: number
   idealMaxFeet: number
+  idealPeriodMin: number
   exposure: number
+  breakType: BreakType
   tidePreference: 'incoming' | 'outgoing'
 }
 
@@ -25,6 +37,8 @@ export type ForecastPoint = {
   windDirection: number
   tideMetres: number
   tideTrend: 'rising' | 'falling' | 'steady'
+  breakdown: ScoreBreakdown
+  insights: string[]
 }
 
 export type SpotForecast = {
@@ -61,10 +75,13 @@ export const SPOTS: SpotConfig[] = [
     latitude: -38.371,
     longitude: 144.283,
     swellDirection: 220,
+    swellWindow: 68,
     offshoreDirection: 330,
     idealMinFeet: 4,
     idealMaxFeet: 8,
+    idealPeriodMin: 11,
     exposure: 1.15,
+    breakType: 'reef',
     tidePreference: 'incoming',
   },
   {
@@ -73,10 +90,13 @@ export const SPOTS: SpotConfig[] = [
     latitude: -38.369,
     longitude: 144.281,
     swellDirection: 222,
+    swellWindow: 74,
     offshoreDirection: 330,
     idealMinFeet: 3,
     idealMaxFeet: 8,
+    idealPeriodMin: 10,
     exposure: 1.08,
+    breakType: 'reef',
     tidePreference: 'incoming',
   },
   {
@@ -85,10 +105,13 @@ export const SPOTS: SpotConfig[] = [
     latitude: -38.349,
     longitude: 144.304,
     swellDirection: 205,
+    swellWindow: 86,
     offshoreDirection: 340,
     idealMinFeet: 2,
     idealMaxFeet: 6,
+    idealPeriodMin: 9,
     exposure: 0.92,
+    breakType: 'beach',
     tidePreference: 'incoming',
   },
   {
@@ -97,10 +120,13 @@ export const SPOTS: SpotConfig[] = [
     latitude: -38.339,
     longitude: 144.32,
     swellDirection: 195,
+    swellWindow: 72,
     offshoreDirection: 330,
     idealMinFeet: 1.5,
     idealMaxFeet: 4,
+    idealPeriodMin: 9,
     exposure: 0.66,
+    breakType: 'point',
     tidePreference: 'incoming',
   },
   {
@@ -109,10 +135,13 @@ export const SPOTS: SpotConfig[] = [
     latitude: -38.304,
     longitude: 144.374,
     swellDirection: 180,
+    swellWindow: 64,
     offshoreDirection: 300,
     idealMinFeet: 1.5,
     idealMaxFeet: 4,
+    idealPeriodMin: 9,
     exposure: 0.58,
+    breakType: 'reef',
     tidePreference: 'outgoing',
   },
 ]
@@ -136,9 +165,23 @@ const directionDistance = (first: number, second: number) => {
 }
 
 const rangeScore = (value: number, minimum: number, maximum: number) => {
-  if (value >= minimum && value <= maximum) return 1
-  if (value < minimum) return clamp(value / minimum)
-  return clamp(1 - (value - maximum) / maximum)
+  const centre = (minimum + maximum) / 2
+  const halfRange = (maximum - minimum) / 2
+  if (value >= minimum && value <= maximum) {
+    return 1 - (Math.abs(value - centre) / halfRange) * 0.18
+  }
+  if (value < minimum) return 0.82 * clamp(value / minimum)
+  return 0.82 * clamp(1 - (value - maximum) / maximum)
+}
+
+const swellAngleQuality = (
+  direction: number,
+  idealDirection: number,
+  swellWindow: number,
+) => {
+  const distance = directionDistance(direction, idealDirection)
+  const standardDeviation = swellWindow / 2
+  return Math.exp(-0.5 * (distance / standardDeviation) ** 2)
 }
 
 const windQuality = (
@@ -146,17 +189,91 @@ const windQuality = (
   speed: number,
   offshoreDirection: number,
 ) => {
-  const directionScore = clamp(1 - directionDistance(direction, offshoreDirection) / 100)
+  if (speed < 3) return 0.9
+  const distance = directionDistance(direction, offshoreDirection)
+  const directionScore =
+    distance <= 25
+      ? 1
+      : distance <= 65
+        ? 1 - ((distance - 25) / 40) * 0.3
+        : distance <= 110
+          ? 0.7 - ((distance - 65) / 45) * 0.6
+          : 0.05
   const speedScore =
-    speed <= 3 ? 0.75 : speed <= 14 ? 1 : speed <= 22 ? 0.62 : 0.2
+    speed <= 13 ? 1 : speed <= 18 ? 0.82 : speed <= 25 ? 0.42 : 0.14
   return directionScore * speedScore
 }
 
+const cardinalDirection = (degrees: number) => {
+  const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+  return directions[Math.round(degrees / 45) % directions.length]
+}
+
+const scoreValue = (quality: number) => Math.round(clamp(quality) * 100)
+
+const buildInsights = ({
+  spot,
+  period,
+  swellDirection,
+  swellAngleScore,
+  windDirection,
+  windSpeed,
+  tideTrend,
+}: {
+  spot: SpotConfig
+  period: number
+  swellDirection: number
+  swellAngleScore: number
+  windDirection: number
+  windSpeed: number
+  tideTrend: ForecastPoint['tideTrend']
+}) => {
+  const swellAngle =
+    swellAngleScore >= 0.8
+      ? 'direct'
+      : swellAngleScore >= 0.45
+        ? 'angled'
+        : 'partly shadowed'
+  const periodEffect =
+    period >= spot.idealPeriodMin + 3
+      ? 'powerful sets, longer lulls and wider clean-up sets'
+      : period >= spot.idealPeriodMin
+        ? 'organised walls with fairly consistent push'
+        : period >= spot.idealPeriodMin - 1.5
+          ? 'moderate push with some less organised sets'
+        : 'closer, less organised sets with less drive'
+  const windDistance = directionDistance(windDirection, spot.offshoreDirection)
+  const windEffect =
+    windSpeed < 3
+      ? 'Light wind may leave glassy faces.'
+      : windDistance <= 45
+        ? 'Offshore wind should groom the lines and hold faces open.'
+        : windDistance <= 95
+          ? 'Cross-offshore wind should keep some shape with light texture.'
+          : 'Onshore wind is likely to add chop and soften the face.'
+  const tideEffect =
+    tideTrend === 'steady'
+      ? 'A steady tide should keep the break character fairly stable.'
+      : spot.breakType === 'beach'
+        ? tideTrend === 'rising'
+          ? 'The rising tide may add push but narrow the best sandbank window.'
+          : 'The falling tide may make the banks faster and more defined.'
+        : tideTrend === 'rising'
+          ? 'More water should soften the ledge and make sections more forgiving.'
+          : 'Less water may sharpen the take-off and speed up the sections.'
+
+  return [
+    `${cardinalDirection(swellDirection)} swell is ${swellAngle}: expect ${periodEffect}.`,
+    windEffect,
+    tideEffect,
+  ]
+}
+
 export const ratingForScore = (score: number): Rating => {
-  if (score >= 90) return 'epic'
-  if (score >= 78) return 'excellent'
-  if (score >= 65) return 'good'
-  if (score >= 50) return 'fair'
+  if (score >= 94) return 'epic'
+  if (score >= 82) return 'excellent'
+  if (score >= 68) return 'good'
+  if (score >= 52) return 'fair'
   return 'poor'
 }
 
@@ -198,20 +315,31 @@ const buildPoint = (
     return null
   }
 
-  const waveFeet = waveHeight * 3.28084 * spot.exposure
   const swellFeet = swellHeight * 3.28084
-  const swellAngleScore = clamp(
-    1 - directionDistance(swellDirection, spot.swellDirection) / 95,
+  const swellAngleScore = swellAngleQuality(
+    swellDirection,
+    spot.swellDirection,
+    spot.swellWindow,
   )
-  const swellScore =
-    rangeScore(waveFeet, spot.idealMinFeet, spot.idealMaxFeet) *
-    (0.45 + swellAngleScore * 0.55)
+  const waveFeet =
+    waveHeight *
+    3.28084 *
+    spot.exposure *
+    (0.68 + swellAngleScore * 0.32)
+  const breakingSizeScore = rangeScore(
+    waveFeet,
+    spot.idealMinFeet,
+    spot.idealMaxFeet,
+  )
   const localWindScore = windQuality(
     windDirection,
     windSpeed,
     spot.offshoreDirection,
   )
-  const periodScore = clamp((period - 7) / 9)
+  const periodScore =
+    period <= spot.idealPeriodMin
+      ? clamp((period - 6) / (spot.idealPeriodMin - 6)) * 0.75
+      : clamp(0.75 + ((period - spot.idealPeriodMin) / 4) * 0.25)
 
   const nextTide =
     marine.hourly.sea_level_height_msl[marineIndex + 1] ?? tide
@@ -220,9 +348,10 @@ const buildPoint = (
     tideDelta > 0.015 ? 'rising' : tideDelta < -0.015 ? 'falling' : 'steady'
   const preferredTrend =
     spot.tidePreference === 'incoming' ? 'rising' : 'falling'
-  const tideScore = tideTrend === preferredTrend ? 1 : tideTrend === 'steady' ? 0.7 : 0.4
+  const tideScore =
+    tideTrend === preferredTrend ? 1 : tideTrend === 'steady' ? 0.76 : 0.48
 
-  const groomingStart = Math.max(0, weatherIndex - 6)
+  const groomingStart = Math.max(0, weatherIndex - 8)
   const groomingValues = weather.hourly.time
     .slice(groomingStart, weatherIndex)
     .map((_, offset) => {
@@ -233,20 +362,50 @@ const buildPoint = (
         ? 0.5
         : windQuality(direction, speed, spot.offshoreDirection)
     })
+  const groomingWeight = groomingValues.reduce(
+    (total, _, index) => total + index + 1,
+    0,
+  )
   const groomingScore =
-    groomingValues.length > 0
-      ? groomingValues.reduce((total, value) => total + value, 0) /
-        groomingValues.length
+    groomingWeight > 0
+      ? groomingValues.reduce(
+          (total, value, index) => total + value * (index + 1),
+          0,
+        ) / groomingWeight
       : 0.5
 
-  const score = Math.round(
-    100 *
-      (swellScore * 0.35 +
-        localWindScore * 0.3 +
-        periodScore * 0.15 +
-        tideScore * 0.1 +
-        groomingScore * 0.1),
-  )
+  const breakdown: ScoreBreakdown = {
+    swellAngle: scoreValue(swellAngleScore),
+    breakingSize: scoreValue(breakingSizeScore),
+    wind: scoreValue(localWindScore),
+    period: scoreValue(periodScore),
+    tide: scoreValue(tideScore),
+    grooming: scoreValue(groomingScore),
+  }
+  const rawScore =
+    swellAngleScore * 20 +
+    breakingSizeScore * 20 +
+    localWindScore * 25 +
+    periodScore * 15 +
+    tideScore * 10 +
+    groomingScore * 10
+  const penalty =
+    (waveFeet > spot.idealMaxFeet * 1.35
+      ? Math.min(15, (waveFeet / spot.idealMaxFeet - 1.35) * 18)
+      : 0) +
+    (windSpeed > 25 ? 8 : 0) +
+    (period < 7 ? 8 : 0) +
+    (swellAngleScore < 0.2 ? 6 : 0)
+  const score = Math.round(clamp(rawScore - penalty, 0, 100))
+  const insights = buildInsights({
+    spot,
+    period,
+    swellDirection,
+    swellAngleScore,
+    windDirection,
+    windSpeed,
+    tideTrend,
+  })
 
   return {
     time: marine.hourly.time[marineIndex] * 1000,
@@ -260,6 +419,8 @@ const buildPoint = (
     windDirection,
     tideMetres: tide,
     tideTrend,
+    breakdown,
+    insights,
   }
 }
 

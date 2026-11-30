@@ -9,9 +9,11 @@ conditions.
 - Marine forecasts, tide tables and warnings:
   [Bureau of Meteorology](https://www.bom.gov.au/)
 
-The score weights swell size and direction (35%), local wind (30%), period
-(15%), tide trend (10%) and recent wind grooming (10%). Every break has its own
-preferred swell, wind, size and tide configuration.
+The score separately weights local wind (25%), swell angle (20%), estimated
+breaking size (20%), period (15%), tide trend (10%) and recent wind grooming
+(10%). It also penalises oversized surf, very strong wind, weak period and
+heavily shadowed swell. Every break has its own preferred swell, wind, size,
+period and tide configuration.
 
 Model tide data has limited coastal accuracy. BOM remains the authoritative
 source for warnings, marine forecasts and published tide tables. This app is
