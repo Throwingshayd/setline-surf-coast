@@ -10,7 +10,7 @@ import {
   Waves,
   Wind,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import './App.css'
 import {
   fetchSpotForecasts,
@@ -149,6 +149,186 @@ function LoadingState() {
   )
 }
 
+type RankedForecast = {
+  forecast: SpotForecast
+  viewPoints: ForecastPoint[]
+  viewBest: ForecastPoint
+}
+
+function ForecastDetail({
+  ranked,
+  view,
+}: {
+  ranked: RankedForecast
+  view: View
+}) {
+  const chartPoints = samplePoints(ranked.viewPoints)
+  const hourlyPoints =
+    view === 'three-day'
+      ? ranked.viewPoints.filter((_, index) => index % 3 === 0)
+      : ranked.viewPoints
+  const detailId = `forecast-${ranked.forecast.spot.id}`
+
+  return (
+    <div className="spot-detail-wrap" id={detailId}>
+      <section
+        className={`hero-forecast ${ratingClass[ranked.viewBest.rating]}`}
+        aria-labelledby={`${detailId}-title`}
+      >
+        <div className="hero-primary">
+          <div className="hero-label-row">
+            <span className="condition-badge">
+              {ratingLabel(ranked.viewBest.rating)}
+            </span>
+            <span>Score {ranked.viewBest.score}/100</span>
+          </div>
+          <h2 id={`${detailId}-title`}>{ranked.forecast.spot.name}</h2>
+          <p className="prime-window">
+            <Clock3 size={17} aria-hidden="true" />
+            Prime at{' '}
+            {view === 'next-12'
+              ? formatTime(ranked.viewBest.time)
+              : formatDayTime(ranked.viewBest.time)}
+          </p>
+
+          <div className="hero-stats">
+            <div>
+              <span>Wave</span>
+              <strong>{ranked.viewBest.waveFeet.toFixed(1)} ft</strong>
+            </div>
+            <div>
+              <span>Period</span>
+              <strong>{ranked.viewBest.period.toFixed(0)} sec</strong>
+            </div>
+            <div>
+              <span>Wind</span>
+              <strong>
+                {cardinalDirection(ranked.viewBest.windDirection)}{' '}
+                {ranked.viewBest.windKnots.toFixed(0)} kt
+              </strong>
+            </div>
+            <div>
+              <span>Model tide</span>
+              <strong>{trendLabel[ranked.viewBest.tideTrend]}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div className="timeline-panel">
+          <div className="timeline-heading">
+            <div>
+              <span>CONDITION TREND</span>
+              <strong>{VIEW_WINDOWS[view].label}</strong>
+            </div>
+            <Navigation size={19} aria-hidden="true" />
+          </div>
+          <div
+            className="score-chart"
+            role="img"
+            aria-label={`${VIEW_WINDOWS[view].label} condition scores for ${ranked.forecast.spot.name}. Best score ${ranked.viewBest.score} at ${formatDayTime(ranked.viewBest.time)}.`}
+          >
+            {chartPoints.map((point) => (
+              <div className="score-column" key={point.time}>
+                <span
+                  className={`score-bar ${ratingClass[point.rating]}`}
+                  style={{ height: `${Math.max(14, point.score)}%` }}
+                  title={`${formatDayTime(point.time)}: ${point.score} out of 100`}
+                />
+                <span data-short-time={formatChartTimeShort(point.time)}>
+                  {formatChartTime(point.time)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="conditions-grid" aria-label="Prime condition details">
+        <article>
+          <Waves size={20} aria-hidden="true" />
+          <span>Swell</span>
+          <strong>
+            {ranked.viewBest.swellFeet.toFixed(1)} ft ·{' '}
+            {cardinalDirection(ranked.viewBest.swellDirection)}
+          </strong>
+        </article>
+        <article>
+          <Wind size={20} aria-hidden="true" />
+          <span>Wind</span>
+          <strong>
+            {ranked.viewBest.windKnots.toFixed(0)} kt ·{' '}
+            {cardinalDirection(ranked.viewBest.windDirection)}
+          </strong>
+        </article>
+        <article>
+          <Droplets size={20} aria-hidden="true" />
+          <span>Sea level model</span>
+          <strong>
+            {ranked.viewBest.tideMetres.toFixed(2)} m ·{' '}
+            {trendLabel[ranked.viewBest.tideTrend]}
+          </strong>
+        </article>
+      </section>
+
+      <section className="hourly-section" aria-labelledby={`${detailId}-hours`}>
+        <div className="hourly-heading">
+          <div>
+            <p className="eyebrow">HOUR BY HOUR</p>
+            <h3 id={`${detailId}-hours`}>
+              {view === 'three-day' ? 'Every three hours' : 'Every hour'}
+            </h3>
+          </div>
+          <span>Swipe to explore</span>
+        </div>
+        <div
+          className="hourly-rail"
+          role="region"
+          tabIndex={0}
+          aria-label={`${ranked.forecast.spot.name} hourly forecast`}
+        >
+          {hourlyPoints.map((point) => (
+            <article
+              className={`hour-card ${ratingClass[point.rating]} ${point.time === ranked.viewBest.time ? 'prime' : ''}`}
+              key={point.time}
+              aria-label={`${formatDayTime(point.time)}, score ${point.score}, wave ${point.waveFeet.toFixed(1)} feet, period ${point.period.toFixed(0)} seconds, wind ${cardinalDirection(point.windDirection)} ${point.windKnots.toFixed(0)} knots, tide ${trendLabel[point.tideTrend]}`}
+            >
+              <div className="hour-card-top">
+                <time dateTime={new Date(point.time).toISOString()}>
+                  {view === 'next-12'
+                    ? formatTime(point.time)
+                    : formatDayTime(point.time)}
+                </time>
+                <strong>{point.score}</strong>
+              </div>
+              <div className="hour-wave">
+                <strong>{point.waveFeet.toFixed(1)}′</strong>
+                <span>{ratingLabel(point.rating)}</span>
+              </div>
+              <dl>
+                <div>
+                  <dt>Period</dt>
+                  <dd>{point.period.toFixed(0)}s</dd>
+                </div>
+                <div>
+                  <dt>Wind</dt>
+                  <dd>
+                    {cardinalDirection(point.windDirection)}{' '}
+                    {point.windKnots.toFixed(0)}kt
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tide</dt>
+                  <dd>{trendLabel[point.tideTrend]}</dd>
+                </div>
+              </dl>
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
 function App() {
   const [forecasts, setForecasts] = useState<SpotForecast[]>([])
   const [selectedId, setSelectedId] = useState('')
@@ -201,9 +381,6 @@ function App() {
   const selectedRanked =
     rankedForecasts.find(({ forecast }) => forecast.spot.id === selectedId) ??
     rankedForecasts[0]
-  const chartPoints = selectedRanked
-    ? samplePoints(selectedRanked.viewPoints)
-    : []
 
   if (isLoading && forecasts.length === 0) return <LoadingState />
 
@@ -282,124 +459,35 @@ function App() {
               </div>
 
               <div className="spot-grid">
-                {rankedForecasts.map(({ forecast, viewBest }, index) => {
-                  const selected = forecast.spot.id === selectedRanked.forecast.spot.id
+                {rankedForecasts.map((ranked, index) => {
+                  const { forecast, viewBest } = ranked
+                  const selected =
+                    forecast.spot.id === selectedRanked.forecast.spot.id
+                  const detailId = `forecast-${forecast.spot.id}`
                   return (
-                    <button
-                      type="button"
-                      key={forecast.spot.id}
-                      className={`spot-button ${ratingClass[viewBest.rating]} ${selected ? 'selected' : ''}`}
-                      aria-pressed={selected}
-                      aria-label={`Rank ${index + 1}: ${forecast.spot.name}, ${ratingLabel(viewBest.rating)}, score ${viewBest.score} out of 100`}
-                      onClick={() => setSelectedId(forecast.spot.id)}
-                    >
-                      <span className="spot-rank">#{index + 1}</span>
-                      <span className="spot-rating">{ratingLabel(viewBest.rating)}</span>
-                      <span className="spot-score">{viewBest.score}</span>
-                      <span className="spot-name">{forecast.spot.name}</span>
-                    </button>
+                    <Fragment key={forecast.spot.id}>
+                      <button
+                        type="button"
+                        className={`spot-button ${ratingClass[viewBest.rating]} ${selected ? 'selected' : ''}`}
+                        aria-pressed={selected}
+                        aria-controls={selected ? detailId : undefined}
+                        aria-label={`Rank ${index + 1}: ${forecast.spot.name}, ${ratingLabel(viewBest.rating)}, score ${viewBest.score} out of 100`}
+                        onClick={() => setSelectedId(forecast.spot.id)}
+                      >
+                        <span className="spot-rank">#{index + 1}</span>
+                        <span className="spot-rating">
+                          {ratingLabel(viewBest.rating)}
+                        </span>
+                        <span className="spot-score">{viewBest.score}</span>
+                        <span className="spot-name">{forecast.spot.name}</span>
+                      </button>
+                      {selected ? (
+                        <ForecastDetail ranked={ranked} view={view} />
+                      ) : null}
+                    </Fragment>
                   )
                 })}
               </div>
-            </section>
-
-            <section
-              className={`hero-forecast ${ratingClass[selectedRanked.viewBest.rating]}`}
-              aria-labelledby="selected-spot-title"
-            >
-              <div className="hero-primary">
-                <div className="hero-label-row">
-                  <span className="condition-badge">
-                    {ratingLabel(selectedRanked.viewBest.rating)}
-                  </span>
-                  <span>Score {selectedRanked.viewBest.score}/100</span>
-                </div>
-                <h2 id="selected-spot-title">{selectedRanked.forecast.spot.name}</h2>
-                <p className="prime-window">
-                  <Clock3 size={17} aria-hidden="true" />
-                  Prime at{' '}
-                  {view === 'next-12'
-                    ? formatTime(selectedRanked.viewBest.time)
-                    : formatDayTime(selectedRanked.viewBest.time)}
-                </p>
-
-                <div className="hero-stats">
-                  <div>
-                    <span>Wave</span>
-                    <strong>{selectedRanked.viewBest.waveFeet.toFixed(1)} ft</strong>
-                  </div>
-                  <div>
-                    <span>Period</span>
-                    <strong>{selectedRanked.viewBest.period.toFixed(0)} sec</strong>
-                  </div>
-                  <div>
-                    <span>Wind</span>
-                    <strong>
-                      {cardinalDirection(selectedRanked.viewBest.windDirection)}{' '}
-                      {selectedRanked.viewBest.windKnots.toFixed(0)} kt
-                    </strong>
-                  </div>
-                  <div>
-                    <span>Model tide</span>
-                    <strong>{trendLabel[selectedRanked.viewBest.tideTrend]}</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div className="timeline-panel">
-                <div className="timeline-heading">
-                  <div>
-                    <span>FORECAST WINDOW</span>
-                    <strong>{VIEW_WINDOWS[view].label}</strong>
-                  </div>
-                  <Navigation size={19} aria-hidden="true" />
-                </div>
-                <div
-                  className="score-chart"
-                  role="img"
-                  aria-label={`${VIEW_WINDOWS[view].label} condition scores for ${selectedRanked.forecast.spot.name}. Best score ${selectedRanked.viewBest.score} at ${formatDayTime(selectedRanked.viewBest.time)}.`}
-                >
-                  {chartPoints.map((point) => (
-                    <div className="score-column" key={point.time}>
-                      <span
-                        className={`score-bar ${ratingClass[point.rating]}`}
-                        style={{ height: `${Math.max(14, point.score)}%` }}
-                        title={`${formatDayTime(point.time)}: ${point.score} out of 100`}
-                      />
-                      <span data-short-time={formatChartTimeShort(point.time)}>
-                        {formatChartTime(point.time)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            <section className="conditions-grid" aria-label="Selected spot details">
-              <article>
-                <Waves size={20} aria-hidden="true" />
-                <span>Swell</span>
-                <strong>
-                  {selectedRanked.viewBest.swellFeet.toFixed(1)} ft ·{' '}
-                  {cardinalDirection(selectedRanked.viewBest.swellDirection)}
-                </strong>
-              </article>
-              <article>
-                <Wind size={20} aria-hidden="true" />
-                <span>Wind</span>
-                <strong>
-                  {selectedRanked.viewBest.windKnots.toFixed(0)} kt ·{' '}
-                  {cardinalDirection(selectedRanked.viewBest.windDirection)}
-                </strong>
-              </article>
-              <article>
-                <Droplets size={20} aria-hidden="true" />
-                <span>Sea level model</span>
-                <strong>
-                  {selectedRanked.viewBest.tideMetres.toFixed(2)} m ·{' '}
-                  {trendLabel[selectedRanked.viewBest.tideTrend]}
-                </strong>
-              </article>
             </section>
           </>
         ) : null}

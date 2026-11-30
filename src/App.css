@@ -176,6 +176,17 @@ h1 span {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
+  align-items: start;
+}
+
+.spot-detail-wrap {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 4px 0 12px;
+}
+
+.spot-detail-wrap .hero-forecast {
+  margin-top: 0;
 }
 
 .spot-button {
@@ -403,7 +414,7 @@ h1 span {
   height: 30px;
   padding-top: 8px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   text-align: center;
   white-space: nowrap;
 }
@@ -441,6 +452,150 @@ h1 span {
 
 .conditions-grid strong {
   font-size: 14px;
+}
+
+.hourly-section {
+  margin-top: 28px;
+}
+
+.hourly-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 13px;
+}
+
+.hourly-heading .eyebrow {
+  margin-bottom: 4px;
+}
+
+.hourly-heading h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 19px;
+  letter-spacing: -0.025em;
+}
+
+.hourly-heading > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hourly-rail {
+  display: flex;
+  gap: 9px;
+  padding: 1px 1px 12px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline proximity;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.hourly-rail:focus-visible {
+  border-radius: 9px;
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.hour-card {
+  --rating: var(--subtle);
+  position: relative;
+  width: 154px;
+  min-width: 154px;
+  padding: 14px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  scroll-snap-align: start;
+}
+
+.hour-card::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--rating);
+  content: "";
+}
+
+.hour-card.prime {
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--rating) 13%, transparent),
+      var(--surface) 62%
+    );
+  border-color: var(--rating);
+}
+
+.hour-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.hour-card-top strong {
+  color: var(--rating);
+  font-size: 14px;
+}
+
+.hour-wave {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 18px 0 15px;
+}
+
+.hour-wave > strong {
+  color: var(--text);
+  font-size: 27px;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+.hour-wave > span {
+  color: var(--rating);
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hour-card dl {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.hour-card dl div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hour-card dt {
+  color: var(--subtle);
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.hour-card dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .bom-section {
@@ -674,6 +829,10 @@ footer p {
     grid-column: 1 / -1;
   }
 
+  .spot-detail-wrap {
+    margin-bottom: 6px;
+  }
+
   .hero-primary {
     padding: 25px 20px;
   }
@@ -701,6 +860,15 @@ footer p {
 
   .conditions-grid {
     grid-template-columns: 1fr;
+  }
+
+  .hourly-section {
+    margin-top: 24px;
+  }
+
+  .hour-card {
+    width: 142px;
+    min-width: 142px;
   }
 
   .bom-section {
