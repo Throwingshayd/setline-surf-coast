@@ -172,6 +172,45 @@ h1 span {
   font-size: 12px;
 }
 
+.area-filters {
+  display: flex;
+  gap: 7px;
+  margin: 0 0 14px;
+  padding: 1px 1px 4px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+.area-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.area-filters button {
+  min-height: 38px;
+  padding: 0 13px;
+  flex: 0 0 auto;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.area-filters button:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.area-filters button.active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--purple) 14%, var(--surface));
+  border-color: var(--purple);
+}
+
 .spot-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -954,6 +993,14 @@ footer p {
 
   .view-switcher button {
     flex: 1;
+    min-height: 44px;
+  }
+
+  .area-filters {
+    margin-right: -16px;
+  }
+
+  .area-filters button {
     min-height: 44px;
   }
 

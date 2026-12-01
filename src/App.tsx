@@ -18,16 +18,27 @@ import {
   type ForecastPoint,
   type Rating,
   type ScoreBreakdown,
+  type SpotArea,
   type SpotForecast,
 } from './forecast'
 
 type View = 'next-12' | 'tomorrow' | 'three-day'
+type AreaFilter = 'all' | SpotArea
 
 const VIEW_WINDOWS: Record<View, { label: string }> = {
   'next-12': { label: 'Next 12h' },
   tomorrow: { label: 'Tomorrow' },
   'three-day': { label: '3 day' },
 }
+
+const AREA_FILTERS: Array<{ value: AreaFilter; label: string }> = [
+  { value: 'all', label: 'All coast' },
+  { value: 'barwon', label: 'Barwon + 13th' },
+  { value: 'torquay', label: 'Torquay' },
+  { value: 'bells', label: 'Bells + Jan Juc' },
+  { value: 'anglesea', label: 'Addis → Fairhaven' },
+  { value: 'cathedral', label: 'Moggs → Cathedral' },
+]
 
 const TIME_ZONE = 'Australia/Melbourne'
 
@@ -406,6 +417,7 @@ function App() {
   const [forecasts, setForecasts] = useState<SpotForecast[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [view, setView] = useState<View>('next-12')
+  const [areaFilter, setAreaFilter] = useState<AreaFilter>('all')
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -451,9 +463,19 @@ function App() {
       .sort((first, second) => second.viewBest.score - first.viewBest.score)
   }, [forecasts, view])
 
+  const visibleForecasts = useMemo(
+    () =>
+      areaFilter === 'all'
+        ? rankedForecasts
+        : rankedForecasts.filter(
+            ({ forecast }) => forecast.spot.area === areaFilter,
+          ),
+    [areaFilter, rankedForecasts],
+  )
+
   const selectedRanked =
-    rankedForecasts.find(({ forecast }) => forecast.spot.id === selectedId) ??
-    rankedForecasts[0]
+    visibleForecasts.find(({ forecast }) => forecast.spot.id === selectedId) ??
+    visibleForecasts[0]
 
   if (isLoading && forecasts.length === 0) return <LoadingState />
 
@@ -520,7 +542,7 @@ function App() {
           </section>
         ) : null}
 
-        {rankedForecasts.length > 0 && selectedRanked ? (
+        {visibleForecasts.length > 0 && selectedRanked ? (
           <>
             <section className="ranking-section" aria-labelledby="ranking-title">
               <div className="section-heading">
@@ -531,8 +553,22 @@ function App() {
                 <p>Tap a break for its prime window</p>
               </div>
 
+              <div className="area-filters" aria-label="Filter breaks by coast area">
+                {AREA_FILTERS.map((filter) => (
+                  <button
+                    type="button"
+                    key={filter.value}
+                    className={areaFilter === filter.value ? 'active' : ''}
+                    aria-pressed={areaFilter === filter.value}
+                    onClick={() => setAreaFilter(filter.value)}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+
               <div className="spot-grid">
-                {rankedForecasts.map((ranked, index) => {
+                {visibleForecasts.map((ranked, index) => {
                   const { forecast, viewBest } = ranked
                   const selected =
                     forecast.spot.id === selectedRanked.forecast.spot.id
@@ -542,7 +578,7 @@ function App() {
                       <button
                         type="button"
                         className={`spot-button ${ratingClass[viewBest.rating]} ${selected ? 'selected' : ''}`}
-                        aria-pressed={selected}
+                        aria-expanded={selected}
                         aria-controls={selected ? detailId : undefined}
                         aria-label={`Rank ${index + 1}: ${forecast.spot.name}, ${ratingLabel(viewBest.rating)}, score ${viewBest.score} out of 100`}
                         onClick={() => setSelectedId(forecast.spot.id)}
@@ -611,7 +647,8 @@ function App() {
         ) : null}
         <p>
           Forecast guidance only. Model tides have limited coastal accuracy and
-          are not suitable for navigation.
+          are not suitable for navigation. Nearby breaks can share one offshore
+          model cell.
         </p>
       </footer>
     </div>
