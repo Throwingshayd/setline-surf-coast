@@ -333,6 +333,12 @@ function ForecastDetail({
               <li key={insight}>{insight}</li>
             ))}
           </ul>
+          {ranked.forecast.spot.caution ? (
+            <div className="spot-caution" role="note">
+              <ShieldAlert size={15} aria-hidden="true" />
+              <span>{ranked.forecast.spot.caution}</span>
+            </div>
+          ) : null}
           <p>Model guidance, not an observed surf report.</p>
         </div>
       </section>

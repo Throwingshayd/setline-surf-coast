@@ -22,7 +22,8 @@ export type SpotConfig = {
   idealPeriodMin: number
   exposure: number
   breakType: BreakType
-  tidePreference: 'incoming' | 'outgoing'
+  tidePreference: 'incoming' | 'outgoing' | 'either'
+  caution?: string
 }
 
 export type ForecastPoint = {
@@ -67,6 +68,8 @@ type WeatherResponse = {
     wind_direction_10m: Array<number | null>
   }
 }
+
+type ForecastResponses = [MarineResponse, WeatherResponse]
 
 export const SPOTS: SpotConfig[] = [
   {
@@ -143,6 +146,86 @@ export const SPOTS: SpotConfig[] = [
     exposure: 0.58,
     breakType: 'reef',
     tidePreference: 'outgoing',
+  },
+  {
+    id: 'bancoora',
+    name: 'Bancoora Reef',
+    latitude: -38.295,
+    longitude: 144.399,
+    swellDirection: 215,
+    swellWindow: 68,
+    offshoreDirection: 340,
+    idealMinFeet: 3,
+    idealMaxFeet: 10,
+    idealPeriodMin: 11,
+    exposure: 1.05,
+    breakType: 'reef',
+    tidePreference: 'outgoing',
+    caution: 'Experienced surfers: shallow reef and a long paddle.',
+  },
+  {
+    id: '13th-signposts',
+    name: '13th · Signposts',
+    latitude: -38.2854,
+    longitude: 144.4616,
+    swellDirection: 210,
+    swellWindow: 92,
+    offshoreDirection: 5,
+    idealMinFeet: 2,
+    idealMaxFeet: 7,
+    idealPeriodMin: 9,
+    exposure: 1,
+    breakType: 'beach',
+    tidePreference: 'either',
+    caution: 'Open beach: shifting banks and strong rips.',
+  },
+  {
+    id: '13th-cylinders',
+    name: '13th · Cylinders',
+    latitude: -38.2854,
+    longitude: 144.4616,
+    swellDirection: 220,
+    swellWindow: 82,
+    offshoreDirection: 35,
+    idealMinFeet: 2,
+    idealMaxFeet: 6,
+    idealPeriodMin: 9,
+    exposure: 0.96,
+    breakType: 'beach',
+    tidePreference: 'either',
+    caution: 'Open beach: shifting banks and strong rips.',
+  },
+  {
+    id: '13th-beacon',
+    name: '13th · The Beacon',
+    latitude: -38.2854,
+    longitude: 144.4616,
+    swellDirection: 200,
+    swellWindow: 78,
+    offshoreDirection: 20,
+    idealMinFeet: 3,
+    idealMaxFeet: 8,
+    idealPeriodMin: 10,
+    exposure: 1.08,
+    breakType: 'beach',
+    tidePreference: 'either',
+    caution: 'Open beach: shifting banks, rocks and strong rips.',
+  },
+  {
+    id: '13th-hole',
+    name: '13th · The Hole',
+    latitude: -38.2854,
+    longitude: 144.4616,
+    swellDirection: 200,
+    swellWindow: 64,
+    offshoreDirection: 15,
+    idealMinFeet: 3,
+    idealMaxFeet: 8,
+    idealPeriodMin: 10,
+    exposure: 0.94,
+    breakType: 'reef',
+    tidePreference: 'incoming',
+    caution: 'Experienced surfers: shallow reef and strong rips.',
   },
 ]
 
@@ -347,9 +430,21 @@ const buildPoint = (
   const tideTrend =
     tideDelta > 0.015 ? 'rising' : tideDelta < -0.015 ? 'falling' : 'steady'
   const preferredTrend =
-    spot.tidePreference === 'incoming' ? 'rising' : 'falling'
+    spot.tidePreference === 'incoming'
+      ? 'rising'
+      : spot.tidePreference === 'outgoing'
+        ? 'falling'
+        : 'either'
   const tideScore =
-    tideTrend === preferredTrend ? 1 : tideTrend === 'steady' ? 0.76 : 0.48
+    preferredTrend === 'either'
+      ? tideTrend === 'steady'
+        ? 0.72
+        : 0.84
+      : tideTrend === preferredTrend
+        ? 1
+        : tideTrend === 'steady'
+          ? 0.76
+          : 0.48
 
   const groomingStart = Math.max(0, weatherIndex - 8)
   const groomingValues = weather.hourly.time
@@ -434,6 +529,7 @@ const fetchJson = async <T>(url: URL, signal?: AbortSignal): Promise<T> => {
 
 const fetchSpotForecast = async (
   spot: SpotConfig,
+  responseCache: Map<string, Promise<ForecastResponses>>,
   signal?: AbortSignal,
 ): Promise<SpotForecast> => {
   const sharedParameters = {
@@ -455,10 +551,16 @@ const fetchSpotForecast = async (
   weatherUrl.searchParams.set('hourly', WEATHER_VARIABLES)
   weatherUrl.searchParams.set('wind_speed_unit', 'kn')
 
-  const [marine, weather] = await Promise.all([
-    fetchJson<MarineResponse>(marineUrl, signal),
-    fetchJson<WeatherResponse>(weatherUrl, signal),
-  ])
+  const cacheKey = `${spot.latitude},${spot.longitude}`
+  let responsePromise = responseCache.get(cacheKey)
+  if (!responsePromise) {
+    responsePromise = Promise.all([
+      fetchJson<MarineResponse>(marineUrl, signal),
+      fetchJson<WeatherResponse>(weatherUrl, signal),
+    ])
+    responseCache.set(cacheKey, responsePromise)
+  }
+  const [marine, weather] = await responsePromise
   const weatherIndexByTime = new Map(
     weather.hourly.time.map((time, index) => [time, index]),
   )
@@ -491,8 +593,9 @@ const fetchSpotForecast = async (
 }
 
 export const fetchSpotForecasts = async (signal?: AbortSignal) => {
+  const responseCache = new Map<string, Promise<ForecastResponses>>()
   const forecasts = await Promise.all(
-    SPOTS.map((spot) => fetchSpotForecast(spot, signal)),
+    SPOTS.map((spot) => fetchSpotForecast(spot, responseCache, signal)),
   )
   return forecasts.sort((first, second) => second.best.score - first.best.score)
 }
