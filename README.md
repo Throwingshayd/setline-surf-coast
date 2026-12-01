@@ -1,4 +1,4 @@
-# Setline
+# Curl
 
 A live Surf Coast forecast that ranks nearby breaks by their best upcoming
 conditions.

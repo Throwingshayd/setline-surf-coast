@@ -3,6 +3,8 @@ import {
   Clock3,
   Droplets,
   ExternalLink,
+  LayoutGrid,
+  Map as MapIcon,
   MapPin,
   Navigation,
   RefreshCw,
@@ -10,7 +12,26 @@ import {
   Waves,
   Wind,
 } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import type {
+  CircleMarker as LeafletCircleMarker,
+  LatLngBoundsExpression,
+} from 'leaflet'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  CircleMarker,
+  MapContainer,
+  TileLayer,
+  Tooltip,
+  useMap,
+} from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
 import './App.css'
 import {
   fetchSpotForecasts,
@@ -24,6 +45,7 @@ import {
 
 type View = 'next-12' | 'tomorrow' | 'three-day'
 type AreaFilter = 'all' | SpotArea
+type BrowseMode = 'list' | 'map'
 
 const VIEW_WINDOWS: Record<View, { label: string }> = {
   'next-12': { label: 'Next 12h' },
@@ -143,6 +165,14 @@ const ratingClass: Record<Rating, string> = {
   poor: 'rating-poor',
 }
 
+const ratingColour: Record<Rating, string> = {
+  epic: '#a26eff',
+  excellent: '#45a5ff',
+  good: '#35d0cc',
+  fair: '#ff9a51',
+  poor: '#f35e6c',
+}
+
 const trendLabel: Record<ForecastPoint['tideTrend'], string> = {
   rising: 'Rising',
   falling: 'Falling',
@@ -178,6 +208,190 @@ type RankedForecast = {
   forecast: SpotForecast
   viewPoints: ForecastPoint[]
   viewBest: ForecastPoint
+}
+
+function CurlMark() {
+  return (
+    <svg viewBox="0 0 40 40" role="img" aria-label="Curl wave C">
+      <path d="M30.5 12.5a13 13 0 1 0 .2 15.1" />
+      <path d="M19.2 23.8c2.8-4 6.5-4.8 10.1-1.6 1.8 1.6 3.6 1.8 5.2.8" />
+    </svg>
+  )
+}
+
+function MapBounds({ bounds }: { bounds: LatLngBoundsExpression }) {
+  const map = useMap()
+
+  useEffect(() => {
+    map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 })
+  }, [bounds, map])
+
+  return null
+}
+
+function MapConditionMarker({
+  ranked,
+  position,
+  selected,
+  onSelect,
+}: {
+  ranked: RankedForecast
+  position: [number, number]
+  selected: boolean
+  onSelect: (id: string) => void
+}) {
+  const markerRef = useRef<LeafletCircleMarker>(null)
+  const { forecast, viewBest } = ranked
+
+  useEffect(() => {
+    const marker = markerRef.current?.getElement()
+    if (!marker) return
+    marker.setAttribute('aria-hidden', 'true')
+    marker.setAttribute('tabindex', '-1')
+  }, [])
+
+  return (
+    <CircleMarker
+      ref={markerRef}
+      center={position}
+      radius={selected ? 11 : 8}
+      pathOptions={{
+        color: selected ? '#ffffff' : '#08090d',
+        fillColor: ratingColour[viewBest.rating],
+        fillOpacity: 0.96,
+        opacity: 1,
+        weight: selected ? 3 : 2,
+      }}
+      eventHandlers={{
+        click: () => onSelect(forecast.spot.id),
+      }}
+    >
+      <Tooltip direction="top" offset={[0, -8]} permanent={selected}>
+        <strong>{forecast.spot.name}</strong>
+        <span>
+          {ratingLabel(viewBest.rating)} · {viewBest.score}
+        </span>
+      </Tooltip>
+    </CircleMarker>
+  )
+}
+
+function SpotMap({
+  rankedForecasts,
+  selectedId,
+  onSelect,
+}: {
+  rankedForecasts: RankedForecast[]
+  selectedId: string
+  onSelect: (id: string) => void
+}) {
+  const mapMarkers = useMemo(() => {
+    const coordinateGroups = new Map<string, RankedForecast[]>()
+    rankedForecasts.forEach((ranked) => {
+      const { latitude, longitude } = ranked.forecast.spot
+      const key = `${latitude},${longitude}`
+      const group = coordinateGroups.get(key) ?? []
+      group.push(ranked)
+      coordinateGroups.set(key, group)
+    })
+
+    return rankedForecasts.map((ranked) => {
+      const { latitude, longitude } = ranked.forecast.spot
+      const group = coordinateGroups.get(`${latitude},${longitude}`) ?? [ranked]
+      const groupIndex = group.indexOf(ranked)
+      const offset = group.length > 1 ? 0.0024 : 0
+      const angle = -Math.PI / 2 + (groupIndex * Math.PI * 2) / group.length
+      const longitudeScale = Math.cos((latitude * Math.PI) / 180)
+
+      return {
+        ranked,
+        position: [
+          latitude + Math.sin(angle) * offset,
+          longitude + (Math.cos(angle) * offset) / longitudeScale,
+        ] as [number, number],
+      }
+    })
+  }, [rankedForecasts])
+
+  const bounds = useMemo<LatLngBoundsExpression>(
+    () => mapMarkers.map(({ position }) => position),
+    [mapMarkers],
+  )
+
+  const markerPickerLabel = useMemo(
+    () =>
+      rankedForecasts.length === 1
+        ? 'Choose the break'
+        : `Choose from ${rankedForecasts.length} breaks`,
+    [rankedForecasts],
+  )
+
+  return (
+    <div
+      className="spot-map-wrap"
+      role="region"
+      aria-label="Surf Coast break condition map"
+    >
+      <MapContainer
+        className="spot-map"
+        center={[-38.38, 144.25]}
+        zoom={10}
+        scrollWheelZoom={false}
+      >
+        <MapBounds bounds={bounds} />
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        {mapMarkers.map(({ ranked, position }) => {
+          const selected = ranked.forecast.spot.id === selectedId
+          return (
+            <MapConditionMarker
+              key={ranked.forecast.spot.id}
+              ranked={ranked}
+              position={position}
+              selected={selected}
+              onSelect={onSelect}
+            />
+          )
+        })}
+      </MapContainer>
+      <div className="map-legend" aria-label="Map condition colours">
+        <small>Approx. locations</small>
+        {(Object.keys(ratingColour) as Rating[]).map((rating) => (
+          <span key={rating}>
+            <i
+              aria-hidden="true"
+              style={{ backgroundColor: ratingColour[rating] }}
+            />
+            {ratingLabel(rating)}
+          </span>
+        ))}
+      </div>
+      <div
+        className="map-spot-picker"
+        role="region"
+        aria-label={markerPickerLabel}
+        tabIndex={0}
+      >
+        {rankedForecasts.map(({ forecast, viewBest }, index) => {
+          const selected = forecast.spot.id === selectedId
+          return (
+            <button
+              type="button"
+              key={forecast.spot.id}
+              className={`${ratingClass[viewBest.rating]} ${selected ? 'selected' : ''}`}
+              aria-pressed={selected}
+              onClick={() => onSelect(forecast.spot.id)}
+            >
+              <span>#{index + 1}</span>
+              {forecast.spot.name}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 function ForecastDetail({
@@ -302,7 +516,7 @@ function ForecastDetail({
         <div className="score-explainer">
           <div className="decision-heading">
             <div>
-              <p className="eyebrow">SETLINE SCORE V2</p>
+              <p className="eyebrow">CURL SCORE V2</p>
               <h3>Why it ranks here</h3>
             </div>
             <span>Spot-tuned</span>
@@ -418,6 +632,7 @@ function App() {
   const [selectedId, setSelectedId] = useState('')
   const [view, setView] = useState<View>('next-12')
   const [areaFilter, setAreaFilter] = useState<AreaFilter>('all')
+  const [browseMode, setBrowseMode] = useState<BrowseMode>('list')
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -486,11 +701,15 @@ function App() {
       </a>
 
       <header className="site-header">
-        <a className="brand" href="/" aria-label="Setline Surf Coast home">
+        <a
+          className="brand"
+          href={import.meta.env.BASE_URL}
+          aria-label="Curl Surf Coast home"
+        >
           <span className="brand-mark" aria-hidden="true">
-            <Waves size={22} strokeWidth={2.2} />
+            <CurlMark />
           </span>
-          <span>SETLINE</span>
+          <span>CURL</span>
         </a>
         <div className="header-location">
           <MapPin size={15} aria-hidden="true" />
@@ -553,50 +772,86 @@ function App() {
                 <p>Tap a break for its prime window</p>
               </div>
 
-              <div className="area-filters" aria-label="Filter breaks by coast area">
-                {AREA_FILTERS.map((filter) => (
+              <div className="browse-toolbar">
+                <div
+                  className="area-filters"
+                  aria-label="Filter breaks by coast area"
+                >
+                  {AREA_FILTERS.map((filter) => (
+                    <button
+                      type="button"
+                      key={filter.value}
+                      className={areaFilter === filter.value ? 'active' : ''}
+                      aria-pressed={areaFilter === filter.value}
+                      onClick={() => setAreaFilter(filter.value)}
+                    >
+                      {filter.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="browse-switcher" aria-label="Browse breaks">
                   <button
                     type="button"
-                    key={filter.value}
-                    className={areaFilter === filter.value ? 'active' : ''}
-                    aria-pressed={areaFilter === filter.value}
-                    onClick={() => setAreaFilter(filter.value)}
+                    className={browseMode === 'list' ? 'active' : ''}
+                    aria-pressed={browseMode === 'list'}
+                    onClick={() => setBrowseMode('list')}
                   >
-                    {filter.label}
+                    <LayoutGrid size={15} aria-hidden="true" />
+                    List
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    className={browseMode === 'map' ? 'active' : ''}
+                    aria-pressed={browseMode === 'map'}
+                    onClick={() => setBrowseMode('map')}
+                  >
+                    <MapIcon size={15} aria-hidden="true" />
+                    Map
+                  </button>
+                </div>
               </div>
 
-              <div className="spot-grid">
-                {visibleForecasts.map((ranked, index) => {
-                  const { forecast, viewBest } = ranked
-                  const selected =
-                    forecast.spot.id === selectedRanked.forecast.spot.id
-                  const detailId = `forecast-${forecast.spot.id}`
-                  return (
-                    <Fragment key={forecast.spot.id}>
-                      <button
-                        type="button"
-                        className={`spot-button ${ratingClass[viewBest.rating]} ${selected ? 'selected' : ''}`}
-                        aria-expanded={selected}
-                        aria-controls={selected ? detailId : undefined}
-                        aria-label={`Rank ${index + 1}: ${forecast.spot.name}, ${ratingLabel(viewBest.rating)}, score ${viewBest.score} out of 100`}
-                        onClick={() => setSelectedId(forecast.spot.id)}
-                      >
-                        <span className="spot-rank">#{index + 1}</span>
-                        <span className="spot-rating">
-                          {ratingLabel(viewBest.rating)}
-                        </span>
-                        <span className="spot-score">{viewBest.score}</span>
-                        <span className="spot-name">{forecast.spot.name}</span>
-                      </button>
-                      {selected ? (
-                        <ForecastDetail ranked={ranked} view={view} />
-                      ) : null}
-                    </Fragment>
-                  )
-                })}
-              </div>
+              {browseMode === 'list' ? (
+                <div className="spot-grid">
+                  {visibleForecasts.map((ranked, index) => {
+                    const { forecast, viewBest } = ranked
+                    const selected =
+                      forecast.spot.id === selectedRanked.forecast.spot.id
+                    const detailId = `forecast-${forecast.spot.id}`
+                    return (
+                      <Fragment key={forecast.spot.id}>
+                        <button
+                          type="button"
+                          className={`spot-button ${ratingClass[viewBest.rating]} ${selected ? 'selected' : ''}`}
+                          aria-expanded={selected}
+                          aria-controls={selected ? detailId : undefined}
+                          aria-label={`Rank ${index + 1}: ${forecast.spot.name}, ${ratingLabel(viewBest.rating)}, score ${viewBest.score} out of 100`}
+                          onClick={() => setSelectedId(forecast.spot.id)}
+                        >
+                          <span className="spot-rank">#{index + 1}</span>
+                          <span className="spot-rating">
+                            {ratingLabel(viewBest.rating)}
+                          </span>
+                          <span className="spot-score">{viewBest.score}</span>
+                          <span className="spot-name">{forecast.spot.name}</span>
+                        </button>
+                        {selected ? (
+                          <ForecastDetail ranked={ranked} view={view} />
+                        ) : null}
+                      </Fragment>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="map-browse">
+                  <SpotMap
+                    rankedForecasts={visibleForecasts}
+                    selectedId={selectedRanked.forecast.spot.id}
+                    onSelect={setSelectedId}
+                  />
+                  <ForecastDetail ranked={selectedRanked} view={view} />
+                </div>
+              )}
             </section>
           </>
         ) : null}
@@ -637,7 +892,7 @@ function App() {
 
       <footer>
         <div>
-          <strong>SETLINE</strong>
+          <strong>CURL</strong>
           <span>
             Model data: Open-Meteo · Safety information: Bureau of Meteorology
           </span>
